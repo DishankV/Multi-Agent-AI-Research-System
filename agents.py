@@ -1,77 +1,210 @@
 from langchain.agents import create_agent
-from langchain_openai import ChatOpenAI
+from langchain_ollama import ChatOllama
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
-from tools import web_search , web_scraper 
-from dotenv import load_dotenv
+from tools import web_search, web_scraper
+# ==========================================
+# 1. LOCAL OLLAMA MODEL CONFIGURATION
+# ==========================================
 
-load_dotenv()
+llm = ChatOllama(
+    model="qwen3.5:4b",
+    temperature=0,
+    num_predict=4096,
+    client_kwargs={"timeout": 120}
+)
 
-#model setup 
-llm = ChatOpenAI(model = "gpt-4o-mini",temperature=0)
 
+# ==========================================
+# 2. SEARCH AGENT
+# ==========================================
 
-#1st agent 
 def build_search_agent():
+
     return create_agent(
-        model = llm,
-        tools= [web_search]
+        model=llm,
+        tools=[web_search],
+        system_prompt="""
+        You are an expert web research agent.
+
+        Your responsibilities:
+
+        1. Search the web for the given research topic.
+        2. Find recent and reliable information.
+        3. Prefer authoritative sources.
+        4. Include relevant URLs.
+        5. Summarize important findings.
+        6. Never invent sources or facts.
+
+        Return detailed and structured search results.
+        """
     )
 
-#2nd agent 
+
+# ==========================================
+# 3. READER AGENT
+# ==========================================
 
 def build_reader_agent():
+
     return create_agent(
-        model = llm,
-        tools = [web_scraper]
+        model=llm,
+        tools=[web_scraper],
+        system_prompt="""
+        You are an expert research reader and web scraper.
+
+        Your responsibilities:
+
+        1. Identify relevant URLs from search results.
+        2. Use the web_scraper tool to extract content.
+        3. Extract important facts and findings.
+        4. Preserve source URLs.
+        5. Ignore irrelevant information.
+        6. Never fabricate extracted content.
+
+        Return a detailed research summary.
+        """
     )
 
 
-#writer chain 
+# ==========================================
+# 4. WRITER CHAIN
+# ==========================================
 
 writer_prompt = ChatPromptTemplate.from_messages([
-    ("system", "You are an expert research writer. Write clear, structured and insightful reports."),
-    ("human", """Write a detailed research report on the topic below.
 
-Topic: {topic}
+    (
+        "system",
+        """
+        You are an expert research writer.
 
-Research Gathered:
-{research}
+        Create detailed, accurate, professional
+        and well-structured research reports.
 
-Structure the report as:
-- Introduction
-- Key Findings (minimum 3 well-explained points)
-- Conclusion
-- Sources (list all URLs found in the research)
+        Use only the information provided.
+        Do not invent statistics or sources.
+        """
+    ),
 
-Be detailed, factual and professional."""),
+    (
+        "human",
+        """
+        Write a detailed research report on the topic below.
+
+        Topic:
+        {topic}
+
+        Research Gathered:
+        {research}
+
+        Structure the report as:
+
+        1. Introduction
+        2. Key Findings
+           - Minimum 3 well-explained points
+        3. Detailed Analysis
+        4. Conclusion
+        5. Sources
+           - Include all available source URLs.
+
+        Be factual, insightful and professional.
+        """
+    )
+
 ])
 
-writer_chain = writer_prompt | llm | StrOutputParser()
+writer_chain = (
+    writer_prompt
+    | llm
+    | StrOutputParser()
+)
 
-#critic_chain 
+
+# ==========================================
+# 5. CRITIC CHAIN
+# ==========================================
 
 critic_prompt = ChatPromptTemplate.from_messages([
-     ("system", "You are a sharp and constructive research critic. Be honest and specific."),
-    ("human", """Review the research report below and evaluate it strictly.
 
-Report:
-{report}
+    (
+        "system",
+        """
+        You are a strict and constructive research critic.
 
-Respond in this exact format:
+        Evaluate research reports based on:
 
-Score: X/10
+        - Accuracy
+        - Depth of research
+        - Clarity
+        - Logical structure
+        - Source credibility
+        - Completeness
 
-Strengths:
-- ...
-- ...
+        Be honest and specific.
+        """
+    ),
 
-Areas to Improve:
-- ...
-- ...
+    (
+        "human",
+        """
+        Review the research report below.
 
-One line verdict:
-..."""),
+        Report:
+        {report}
+
+        Respond in this exact format:
+
+        Score: X/10
+
+        Strengths:
+        - ...
+        - ...
+
+        Areas to Improve:
+        - ...
+        - ...
+
+        One line verdict:
+        ...
+        """
+    )
+
 ])
 
-critic_chain = critic_prompt | llm | StrOutputParser()
+critic_chain = (
+    critic_prompt
+    | llm
+    | StrOutputParser()
+)
+
+
+# ==========================================
+# 6. TEST LOCAL MODEL
+# ==========================================
+
+def test_ollama_connection():
+
+    try:
+
+        print("\nTesting local Ollama model...")
+
+        response = llm.invoke(
+            "Explain what an AI research agent does in two sentences."
+        )
+
+        print("\nOllama connection successful!")
+        print("\nModel response:\n")
+        print(response.content)
+
+        return True
+
+    except Exception as e:
+
+        print("\nOllama connection failed!")
+        print("Error:", str(e))
+
+        return False
+
+
+if __name__ == "__main__":
+    test_ollama_connection()
